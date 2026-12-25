@@ -67,4 +67,15 @@ export function predictProperty(payload) {
   });
 }
 
+/** GET /api/matches -> real listings close to the searched property */
+export function fetchMatches({ location, property_type, bedrooms, area_sqft }) {
+  const query = new URLSearchParams({
+    location,
+    type: property_type,
+    bedrooms,
+    area_sqft,
+  });
+  return requestJson(`/api/matches?${query}`);
+}
+
 export { API_BASE_URL };

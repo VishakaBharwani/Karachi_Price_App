@@ -20,6 +20,7 @@ import {
   fetchLocations,
   fetchStats,
   fetchFeatured,
+  fetchMatches,
   predictProperty,
 } from "./api";
 
@@ -60,6 +61,7 @@ export default function App() {
   const [predictError, setPredictError] = useState("");
   const [prediction, setPrediction] = useState(null);
   const [lastQuery, setLastQuery] = useState(null);
+  const [matches, setMatches] = useState(null);
   const [comparedListingPrice, setComparedListingPrice] = useState(null);
 
   const loadFeatured = useCallback(async (typeFilter = "") => {
@@ -134,10 +136,14 @@ export default function App() {
     setPredictError("");
     setLastQuery(payload);
     setComparedListingPrice(originalListedPrice);
+    setMatches(null);
 
     try {
       const res = await predictProperty(payload);
       setPrediction(res);
+      fetchMatches(payload)
+        .then(setMatches)
+        .catch(() => setMatches({ listings: [], exact_count: 0 }));
     } catch (err) {
       setPrediction(null);
       setPredictError(err.message || "Unable to complete prediction.");
@@ -222,6 +228,35 @@ export default function App() {
           comparedListingPrice={comparedListingPrice}
           segmentRanges={stats?.segment_ranges || null}
         />
+
+        {prediction && matches && (
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-navy-900">
+              {matches.listings.length === 0
+                ? "No similar listings found"
+                : matches.exact_count > 0
+                ? `Listings in ${lastQuery.location} with ${lastQuery.bedrooms} bedrooms`
+                : `Closest listings in ${lastQuery.location}`}
+            </h2>
+            {matches.listings.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-500">
+                There are no similar {lastQuery.property_type.toLowerCase()}s in {lastQuery.location} in our data.
+                Try another bedroom count or area.
+              </p>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {matches.listings.map((listing, idx) => (
+                  <FeaturedCard
+                    key={`${listing.area_sqft}-${listing.listed_price}-${idx}`}
+                    listing={listing}
+                    index={idx}
+                    onPredictThis={handlePredictFeatured}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* E) Category Cards: Houses & Flats */}
         <CategoryCards

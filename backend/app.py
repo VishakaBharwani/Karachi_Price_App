@@ -279,6 +279,47 @@ def get_featured():
     return jsonify(listings)
 
 
+@app.route("/api/matches", methods=["GET"])
+def get_matches():
+    """Real listings closest to what the user searched for."""
+    err = ensure_models_loaded()
+    if err:
+        return err
+
+    location = request.args.get("location", "").strip()
+    prop_type = request.args.get("type", "").strip()
+    try:
+        bedrooms = int(request.args.get("bedrooms", ""))
+        area = float(request.args.get("area_sqft", ""))
+    except ValueError:
+        return jsonify({"error": "bedrooms and area_sqft must be numbers."}), 400
+    if prop_type not in VALID_PROPERTY_TYPES or area <= 0:
+        return jsonify({"error": "Invalid property type or area."}), 400
+
+    pool = registry.featured_pool
+    pool = pool[(pool["location"] == location) & (pool["property_type"] == prop_type)].copy()
+    pool = pool.drop_duplicates(subset=["bedrooms", "baths", "area_sqft", "listed_price"])
+    pool["bed_gap"] = (pool["bedrooms"] - bedrooms).abs()
+    pool["area_gap"] = np.abs(np.log(pool["area_sqft"] / area))
+    pool = pool[pool["bed_gap"] <= 1].sort_values(["bed_gap", "area_gap"]).head(6)
+
+    listings = []
+    for _, row in pool.iterrows():
+        price = float(row["listed_price"])
+        listings.append({
+            "type": str(row["property_type"]),
+            "location": str(row["location"]),
+            "bedrooms": int(row["bedrooms"]),
+            "baths": int(row["baths"]),
+            "area_sqft": round(float(row["area_sqft"]), 2),
+            "listed_price": round(price, 2),
+            "listed_price_formatted": format_pkr(price),
+            "segment": str(row["segment"]),
+        })
+    exact = sum(1 for item in listings if item["bedrooms"] == bedrooms)
+    return jsonify({"listings": listings, "exact_count": exact})
+
+
 @app.route("/api/predict", methods=["POST"])
 def predict():
     err = ensure_models_loaded()
